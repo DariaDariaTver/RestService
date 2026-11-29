@@ -1,7 +1,7 @@
 import pytest
 from typing import Annotated, Generator
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.pool import StaticPool
 from sqlalchemy.orm import sessionmaker, Session
 
@@ -68,3 +68,54 @@ def auth_headers(client: TestClient) -> dict:
     })
     token = login_resp.json()["access_token"]
     return {"Authorization": f"Bearer {token}"}
+
+@pytest.fixture(scope="function")
+def product_id(db_session: Session) -> int:
+    category = Category(name="Супы", is_visible=True)
+    db_session.add(category)
+    db_session.commit()
+    db_session.refresh(category)
+
+    product = Product(
+        name="Борщ",
+        price=350.00,
+        category_id=category.id,
+        is_available=True,
+        weight=300.00
+    )
+    db_session.add(product)
+    db_session.commit()
+    db_session.refresh(product)
+    return product.id
+
+@pytest.fixture(scope="function")
+def admin_headers(client: TestClient, db_session: Session) -> dict:
+    stmt = select(Role).where(Role.name == "admin")
+    admin_role = db_session.execute(stmt).scalars().first()
+    if not admin_role:
+        admin_role = Role(name="admin")
+        db_session.add(admin_role)
+        db_session.commit()
+        db_session.refresh(admin_role)
+    payload = {
+        "email": "admin_test@mail.ru",
+        "password": "adminpassword",
+        "name": "Admin User",
+        "phone": "+79990000000"
+    }
+    client.post("/auth/register", json=payload)
+
+    user_stmt = select(User).where(User.email == payload["email"])
+    user = db_session.execute(user_stmt).scalars().first()
+    user.role_id = admin_role.id
+    db_session.commit()
+    db_session.refresh(user)
+
+    login_resp = client.post("/auth/login", json={
+        "email": payload["email"],
+        "password": payload["password"]
+    })
+    token = login_resp.json()["access_token"]
+
+    print(f"DEBUG TOKEN: {token}")
+    return {"Autorization": f"Bearer {token}"}
