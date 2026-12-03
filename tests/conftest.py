@@ -150,3 +150,11 @@ def payment_method_id(db_session: Session) -> int:
     db_session.commit()
     db_session.refresh(payment)
     return payment.id
+
+@pytest.fixture(scope="function")
+def category_id(db_session: Session) -> int:
+    category = Category(name="Новая категория", is_visible=True)
+    db_session.add(category)
+    db_session.commit()
+    db_session.refresh(category)
+    return category.id
