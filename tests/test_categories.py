@@ -1,3 +1,3 @@
-def test_health_check(client):
+def test_get_categories(client):
     response = client.get("/categories")
     assert response.status_code == 200
