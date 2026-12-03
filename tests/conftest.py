@@ -34,6 +34,10 @@ def db_session() -> Generator[Session, None, None]:
     db = TestingSessionLocal()
     user_role = Role(name="user")
     db.add(user_role)
+    db.add(OrderStatus(name="new"))
+    db.add(OrderStatus(name="processing"))
+    db.add(OrderStatus(name="delivered"))
+    db.add(OrderStatus(name="cancelled"))
     db.commit()
     try:
         yield db
@@ -53,6 +57,7 @@ def client(
         with TestClient(app) as c:
             yield c
         app.dependency_overrides.clear()
+
 @pytest.fixture(scope="function")
 def auth_headers(client: TestClient) -> dict:
     payload = {
@@ -118,4 +123,30 @@ def admin_headers(client: TestClient, db_session: Session) -> dict:
     token = login_resp.json()["access_token"]
 
     print(f"DEBUG TOKEN: {token}")
-    return {"Autorization": f"Bearer {token}"}
+    return {"Authorization": f"Bearer {token}"}
+
+@pytest.fixture(scope="function")
+def address_id(db_session: Session) -> int:
+    user_stmt = select(User).where(User.email == "test_auth@mail.ru")
+    user = db_session.execute(user_stmt).scalars().first()
+    assert user is not None
+
+    address = Address(
+        user_id=user.id,
+        city="Тверь",
+        street="Фарафоновой",
+        house="1",
+        apartment="11",
+        is_default=True)
+    db_session.add(address)
+    db_session.commit()
+    db_session.refresh(address)
+    return address.id
+
+@pytest.fixture(scope="function")
+def payment_method_id(db_session: Session) -> int:
+    payment = PaymentMethod(name="card")
+    db_session.add(payment)
+    db_session.commit()
+    db_session.refresh(payment)
+    return payment.id
